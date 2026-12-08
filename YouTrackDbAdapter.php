@@ -41,7 +41,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
      *
      * The namespace ends the database name: <database>__<namespace>.
      */
-    private const NAMESPACE = '/^[A-Za-z0-9_-]{1,64}$/';
+    private const NAMESPACE_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
     private const NAMESPACE_RULE = 'up to 64 letters, digits, "_" or "-"';
 
     /**
@@ -92,7 +92,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
         private readonly string $database = 'graph',
         private readonly ?string $namespace = null,
     ) {
-        Adapter\Storage\GraphNamespace::check($namespace, self::NAMESPACE, self::NAMESPACE_RULE);
+        Adapter\Storage\GraphNamespace::check($namespace, self::NAMESPACE_PATTERN, self::NAMESPACE_RULE);
     }
 
     /**
@@ -136,7 +136,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
 
     public function acceptsNamespace(string $namespace): bool
     {
-        return 1 === preg_match(self::NAMESPACE, $namespace);
+        return 1 === preg_match(self::NAMESPACE_PATTERN, $namespace);
     }
 
     /**
@@ -144,7 +144,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
      */
     public function namespaces(): array
     {
-        return Adapter\Storage\GraphNamespace::extract($this->client->databases(), '/^' . preg_quote($this->database, '/') . '__(.+)$/', self::NAMESPACE);
+        return Adapter\Storage\GraphNamespace::extract($this->client->databases(), '/^' . preg_quote($this->database, '/') . '__(.+)$/', self::NAMESPACE_PATTERN);
     }
 
     /**

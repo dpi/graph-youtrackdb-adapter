@@ -1,0 +1,24 @@
+{
+    "name": "dpi/graph-youtrackdb-adapter",
+    "description": "The YouTrackDB adapter for dpi/graph-core: youtrackdb:// connections to a YouTrackDB server.",
+    "type": "library",
+    "license": "BSD-3-Clause",
+    "require": {
+        "php": ">=8.5",
+        "dpi/graph-core": "^0.1",
+        "phrity/websocket": "^4.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Dpi\\Graph\\Adapter\\Bridge\\YouTrackDb\\": ""
+        },
+        "exclude-from-classmap": [
+            "/Tests/"
+        ]
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "0.1.x-dev"
+        }
+    }
+}

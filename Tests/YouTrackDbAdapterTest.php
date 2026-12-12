@@ -31,6 +31,12 @@ final class YouTrackDbAdapterTest extends Tests\Contract\AbstractGraphAdapterCon
         return self::adapter();
     }
 
+    #[\Override]
+    protected static function unsupportedPropertyNames(): array
+    {
+        return ['a b', '1a', 'a`b', 'a}) DETACH DELETE n //'];
+    }
+
     public static function adapter(): Adapter\GraphAdapterInterface
     {
         return new YouTrackDb\YouTrackDbAdapterFactory()->create(new Adapter\Factory\Dsn(Tests\Env::require('YOUTRACKDB_TEST_URL')));

@@ -45,6 +45,17 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     private const NAMESPACE_RULE = 'up to 64 letters, digits, "_" or "-"';
 
     /**
+     * The pattern for a property name that the server stores and queries.
+     *
+     * The server refuses a name that does not start with a letter or `_`, or
+     * that has a space, `,`, `:`, `;` or `=`. The server stores a name with a
+     * backtick, but a has() step on the name breaks the SQL that the server
+     * writes for the step.
+     */
+    private const PROPERTY_PATTERN = '/^[\p{L}_][^ ,:;=`]*$/u';
+    private const PROPERTY_RULE = 'a name starts with a letter or "_", and has no space, ",", ":", ";", "=" or backtick';
+
+    /**
      * The most rows per write request.
      *
      * A request contains fewer rows when the rows would exceed REQUEST_BYTES.
@@ -194,6 +205,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     public function nodes(?Filter\Criteria\NodeCriteriaInterface $criteria = null): iterable
     {
         $query = Adapter\Query\NodeQuery::of($criteria, $this->storageIds());
+        self::assertTestNames($query->tests->conditions, $query->tests->text, ...array_map(static fn (Filter\EdgeExists $test): array => $test->conditions, $query->edges));
         if ([] === $query->ids) {
             return;
         }
@@ -258,6 +270,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     {
         [$from, $to] = $this->storageIds()->qualifiedList($fromId, $toId);
         $q = Adapter\Storage\StorageIds::QUALIFIED_ID_PROPERTY;
+        self::assertPropertyNames(array_keys($props->toArray()));
         $edge = GremlinTraversal::g()->V()->has('Node', $q, $from)->as('from')->V()->has('Node', $q, $to)
             ->coalesce(AnonymousTraversal::inE('EDGE')->where(AnonymousTraversal::outV()->as('from')), AnonymousTraversal::addE('EDGE')->from('from'));
         foreach ($props->toArray() as $key => $value) {
@@ -279,6 +292,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     public function edges(?Filter\Criteria\EdgeCriteriaInterface $criteria = null): iterable
     {
         $query = Adapter\Query\EdgeQuery::of($criteria, $this->storageIds(), $this->propsFactory());
+        self::assertTestNames($query->tests->conditions, $query->tests->text);
         if ($query->none()) {
             return;
         }
@@ -315,6 +329,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
      */
     public function savePath(Id\PathId $pathId, array $nodeIds, Props\Props $props): void
     {
+        self::assertPropertyNames(array_keys($props->toArray()));
         $ids = $this->storageIds()->qualifiedList(...$nodeIds);
         $records = $this->recordIds(array_values(array_unique($ids)));
         if (count($records) !== count(array_unique($ids))) {
@@ -440,6 +455,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
      */
     public function explore(string $from, int $maxHops, Algorithm\Search\SearchScope $scope): Algorithm\Search\Exploration\ExplorationInterface
     {
+        self::assertPropertyNames([...$scope->edgeFields(), ...$scope->nodeFields()]);
         $nodeKeys = $scope->nodeFields();
         $endKeys = [] === $nodeKeys ? null : $nodeKeys;
         // Node id => [node properties, node edges], read ahead of the hop from
@@ -495,6 +511,39 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     protected function algorithms(): Algorithm\Algorithms
     {
         return new Algorithm\DefaultAlgorithms($this, $this, $this->storageIds())->all();
+    }
+
+    /**
+     * Checks that the server can store and query each property name.
+     *
+     * @param iterable<array-key> $names
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when the server cannot use a name
+     */
+    private static function assertPropertyNames(iterable $names): void
+    {
+        foreach ($names as $name) {
+            if (1 !== preg_match(self::PROPERTY_PATTERN, (string) $name)) {
+                throw new Props\UnsupportedPropertyNameException((string) $name, self::class, self::PROPERTY_RULE);
+            }
+        }
+    }
+
+    /**
+     * Checks the property name of each condition and text match.
+     *
+     * Every name is checked, including the names that only PHP tests, so a
+     * query fails the same way as a write.
+     *
+     * @param list<Filter\Condition|Filter\TextMatch> ...$tests
+     *
+     * @throws Props\UnsupportedPropertyNameException
+     *   when the server cannot use a name
+     */
+    private static function assertTestNames(array ...$tests): void
+    {
+        self::assertPropertyNames(array_map(static fn (Filter\Condition|Filter\TextMatch $test): string => $test->prop, array_merge(...$tests)));
     }
 
     /**
@@ -794,6 +843,7 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     {
         $rows = [];
         foreach ($nodes as $id => $props) {
+            self::assertPropertyNames(array_keys($props));
             $props = [...$props, ...Adapter\Storage\StorageIds::idProps($id)];
             $rows[] = [
                 'match' => MergeMatch::node('Node', [Adapter\Storage\StorageIds::QUALIFIED_ID_PROPERTY => $id]),
@@ -816,6 +866,9 @@ final class YouTrackDbAdapter implements Adapter\GraphAdapterInterface, Adapter\
     {
         if ([] === $edges) {
             return;
+        }
+        foreach ($edges as [, , $props]) {
+            self::assertPropertyNames(array_keys($props));
         }
         $ends = array_values(array_unique([...array_column($edges, 0), ...array_column($edges, 1)]));
         $records = $this->recordIds($ends);
